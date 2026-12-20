@@ -96,7 +96,7 @@ class ScrollService : AccessibilityService() {
         swipeUp(showToast)
     }
 
-    /** 画面の中で一番大きいスクロール可能な部分（動画フィード）に「次へ」を送る */
+    /** 縦に下へスクロールできる一番大きい部分（動画フィード）に「下へ」を送る。横向きの画面は対象外 */
     private fun scrollByNode(): Boolean {
         val roots = buildList {
             rootInActiveWindow?.let { add(it) }
@@ -108,7 +108,10 @@ class ScrollService : AccessibilityService() {
         fun walk(n: AccessibilityNodeInfo?, depth: Int) {
             if (n == null || depth > 40) return
             val pkg = n.packageName?.toString() ?: ""
-            if (n.isScrollable && isTiktok(pkg)) {
+            val canScrollDown = n.actionList.any {
+                it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id
+            }
+            if (n.isScrollable && canScrollDown && isTiktok(pkg)) {
                 n.getBoundsInScreen(rect)
                 val area = rect.width().toLong() * rect.height()
                 if (area > bestArea) { bestArea = area; best = n }
@@ -119,7 +122,7 @@ class ScrollService : AccessibilityService() {
         val target = best ?: return false
         val h = resources.displayMetrics.heightPixels
         if (bestArea < (resources.displayMetrics.widthPixels.toLong() * h) / 3) return false
-        return target.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+        return target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id)
     }
 
     private fun swipeUp(showToast: Boolean) {
