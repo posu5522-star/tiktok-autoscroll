@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">TikTok自動スクロール</string>
     <string name="service_label">TikTok自動スクロール</string>
-    <string name="service_description">TikTokを開いている間だけ、設定した秒数ごとに画面を上にスワイプして次の動画へ進みます。画面の内容は読み取りません。</string>
+    <string name="service_description">TikTokを開いている間だけ、設定した秒数ごとに次の動画へ進みます。そのためにTikTokの画面の中のスクロールできる部分を探しますが、内容を保存したり送信したりはしません。</string>
 </resources>

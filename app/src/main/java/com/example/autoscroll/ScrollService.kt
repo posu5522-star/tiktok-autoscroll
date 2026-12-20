@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 
 class ScrollService : AccessibilityService() {
@@ -26,11 +27,11 @@ class ScrollService : AccessibilityService() {
         }
     }
 
-    private val testSwipe = Runnable { swipeUp(showToast = true) }
+    private val testSwipe = Runnable { next(showToast = true) }
 
     private val tick = object : Runnable {
         override fun run() {
-            if (isEnabled() && tiktokInFront) swipeUp(showToast = false)
+            if (isEnabled() && tiktokInFront) next(showToast = false)
             handler.postDelayed(this, intervalMs())
         }
     }
@@ -85,25 +86,71 @@ class ScrollService : AccessibilityService() {
         handler.postDelayed(tick, intervalMs())
     }
 
+    /** 次の動画へ進む。まずスクロール操作を直接呼び、だめならスワイプ。 */
+    private fun next(showToast: Boolean) {
+        if (scrollByNode()) {
+            count(Prefs.KEY_SWIPE_OK)
+            if (showToast) toast("成功：スクロール操作で次へ進めました")
+            return
+        }
+        swipeUp(showToast)
+    }
+
+    /** 画面の中で一番大きいスクロール可能な部分（動画フィード）に「次へ」を送る */
+    private fun scrollByNode(): Boolean {
+        val roots = buildList {
+            rootInActiveWindow?.let { add(it) }
+            windows?.forEach { w -> w.root?.let { add(it) } }
+        }
+        var best: AccessibilityNodeInfo? = null
+        var bestArea = 0L
+        val rect = android.graphics.Rect()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 40) return
+            val pkg = n.packageName?.toString() ?: ""
+            if (n.isScrollable && isTiktok(pkg)) {
+                n.getBoundsInScreen(rect)
+                val area = rect.width().toLong() * rect.height()
+                if (area > bestArea) { bestArea = area; best = n }
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        roots.forEach { walk(it, 0) }
+        val target = best ?: return false
+        val h = resources.displayMetrics.heightPixels
+        if (bestArea < (resources.displayMetrics.widthPixels.toLong() * h) / 3) return false
+        return target.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+    }
+
     private fun swipeUp(showToast: Boolean) {
         val m = resources.displayMetrics
         val x = m.widthPixels / 2f
         val path = Path().apply {
-            moveTo(x, m.heightPixels * 0.80f)
-            lineTo(x, m.heightPixels * 0.20f)
+            moveTo(x, m.heightPixels * 0.70f)
+            lineTo(x, m.heightPixels * 0.25f)
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0, 300)
+        val stroke = GestureDescription.StrokeDescription(path, 50, 200)
         val ok = dispatchGesture(
             GestureDescription.Builder().addStroke(stroke).build(),
-            object : GestureResultCallback() {
-                override fun onCompleted(d: GestureDescription?) = count(Prefs.KEY_SWIPE_OK)
-                override fun onCancelled(d: GestureDescription?) = count(Prefs.KEY_SWIPE_NG)
+            object : AccessibilityService.GestureResultCallback() {
+                override fun onCompleted(d: GestureDescription?) {
+                    count(Prefs.KEY_SWIPE_OK)
+                    if (showToast) toast("スワイプ完了（スクロール部分が見つからなかったのでスワイプを使用）")
+                }
+                override fun onCancelled(d: GestureDescription?) {
+                    count(Prefs.KEY_SWIPE_NG)
+                    if (showToast) toast("スワイプが取り消されました")
+                }
             },
             null
         )
-        if (!ok) count(Prefs.KEY_SWIPE_NG)
-        if (showToast) Toast.makeText(this, if (ok) "テストスワイプしました" else "スワイプできませんでした", Toast.LENGTH_SHORT).show()
+        if (!ok) {
+            count(Prefs.KEY_SWIPE_NG)
+            if (showToast) toast("スワイプできませんでした")
+        }
     }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
 
     private fun count(key: String) {
         prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).apply()
