@@ -13,7 +13,6 @@ import android.widget.Toast
 class ScrollService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private var tiktokInFront = false
     private lateinit var prefs: SharedPreferences
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -31,7 +30,7 @@ class ScrollService : AccessibilityService() {
 
     private val tick = object : Runnable {
         override fun run() {
-            if (isEnabled() && tiktokInFront) next(showToast = false)
+            if (isEnabled() && tiktokOnScreen()) next(showToast = false)
             handler.postDelayed(this, intervalMs())
         }
     }
@@ -44,21 +43,22 @@ class ScrollService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // 診断用に、最後に前面に来たアプリだけ記録する（自分のトーストやキーボードは無視）
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
-        if (pkg == "com.android.systemui" || pkg.contains("inputmethod") || pkg.contains("keyboard")) return
+        if (pkg == packageName || pkg == "com.android.systemui" ||
+            pkg.contains("inputmethod") || pkg.contains("keyboard")) return
         if (!::prefs.isInitialized) return
         prefs.edit().putString(Prefs.KEY_LAST_PKG, pkg).apply()
+    }
 
-        val nowTiktok = isTiktok(pkg)
-        if (nowTiktok && !tiktokInFront) {
-            tiktokInFront = true
-            reschedule()
-        } else if (!nowTiktok && pkg != packageName) {
-            tiktokInFront = false
-        } else if (pkg == packageName) {
-            tiktokInFront = false
-        }
+    /** スワイプする直前に、いま画面に出ているのがTikTokかを直接確かめる */
+    private fun tiktokOnScreen(): Boolean {
+        rootInActiveWindow?.packageName?.toString()?.let { if (isTiktok(it)) return true }
+        return windows?.any { w ->
+            w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
+                w.root?.packageName?.toString()?.let { isTiktok(it) } == true
+        } ?: false
     }
 
     private fun isTiktok(pkg: String): Boolean =
