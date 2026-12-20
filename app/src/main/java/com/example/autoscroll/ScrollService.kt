@@ -37,7 +37,7 @@ class ScrollService : AccessibilityService() {
             try {
                 prefs.edit().putInt(Prefs.KEY_TICKS, prefs.getInt(Prefs.KEY_TICKS, 0) + 1).apply()
                 if (!isEnabled()) { action("停止中なので何もしない"); return }
-                if (!tiktokOnScreen()) { action("TikTokが画面にないので何もしない"); return }
+                if (!tiktokOnScreen()) { action("TikTokと判定できず何もしない（$lastCheck）"); return }
                 next(showToast = false)
             } catch (t: Throwable) {
                 saveError(t)
@@ -66,18 +66,32 @@ class ScrollService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName || pkg == "com.android.systemui" ||
             pkg.contains("inputmethod") || pkg.contains("keyboard")) return
+        lastFrontPkg = pkg
         if (!::prefs.isInitialized) return
         prefs.edit().putString(Prefs.KEY_LAST_PKG, pkg).apply()
     }
 
-    /** スワイプする直前に、いま画面に出ているのがTikTokかを直接確かめる */
+    // 画面切り替えの通知で最後に前面に来たアプリ（自分・システム・キーボードは除く）
+    @Volatile private var lastFrontPkg: String? = null
+
+    /** スワイプする直前に、いま画面に出ているのがTikTokかを確かめる（3通りのどれかで判定できればOK） */
     private fun tiktokOnScreen(): Boolean {
-        rootInActiveWindow?.packageName?.toString()?.let { if (isTiktok(it)) return true }
-        return windows?.any { w ->
-            w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
-                w.root?.packageName?.toString()?.let { isTiktok(it) } == true
-        } ?: false
+        val rootPkg = try { rootInActiveWindow?.packageName?.toString() } catch (_: Throwable) { null }
+        if (rootPkg != null && isTiktok(rootPkg)) return true
+        val inWindows = try {
+            windows?.any { w ->
+                w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION &&
+                    w.root?.packageName?.toString()?.let { isTiktok(it) } == true
+            } ?: false
+        } catch (_: Throwable) { false }
+        if (inWindows) return true
+        val last = lastFrontPkg
+        if (last != null && isTiktok(last)) return true
+        lastCheck = "画面=${rootPkg ?: "不明"} / 最後=${last ?: "不明"}"
+        return false
     }
+
+    private var lastCheck = ""
 
     private fun isTiktok(pkg: String): Boolean =
         pkg == "com.zhiliaoapp.musically" ||
