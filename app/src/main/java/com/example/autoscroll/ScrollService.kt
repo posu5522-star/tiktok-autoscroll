@@ -37,7 +37,13 @@ class ScrollService : AccessibilityService() {
             try {
                 prefs.edit().putInt(Prefs.KEY_TICKS, prefs.getInt(Prefs.KEY_TICKS, 0) + 1).apply()
                 if (!isEnabled()) { action("停止中なので何もしない"); return }
-                if (!tiktokOnScreen()) { action("TikTokと判定できず何もしない（$lastCheck）"); return }
+                if (prefs.getBoolean(Prefs.KEY_FORCE, true)) {
+                    // テストと同じ動き。ただしこのアプリの画面が出ているときはスワイプしない
+                    val rootPkg = try { rootInActiveWindow?.packageName?.toString() } catch (_: Throwable) { null }
+                    if (rootPkg == packageName) { action("このアプリの画面なので何もしない"); return }
+                } else if (!tiktokOnScreen()) {
+                    action("TikTokと判定できず何もしない（$lastCheck）"); return
+                }
                 next(showToast = false)
             } catch (t: Throwable) {
                 saveError(t)

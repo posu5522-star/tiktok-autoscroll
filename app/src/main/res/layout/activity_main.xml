@@ -33,6 +33,13 @@
         android:layout_height="wrap_content"
         android:inputType="number" />
 
+    <CheckBox
+        android:id="@+id/force"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="テストと同じ動きにする（TikTokか確認せずにスワイプ）" />
+
     <Button
         android:id="@+id/toggle"
         android:layout_width="match_parent"
@@ -57,6 +64,6 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingTop="24dp"
-        android:text="オンにした後でTikTokを開くと、設定した秒数ごとに次の動画へ進みます。TikTok以外のアプリではスワイプしません。" />
+        android:text="オンにした後でTikTokを開くと、設定した秒数ごとに次の動画へ進みます。「テストと同じ動き」がオンのときは、TikTok以外のアプリでもスワイプするので、TikTokを閉じるときは②で止めてください。" />
 </LinearLayout>
 </ScrollView>

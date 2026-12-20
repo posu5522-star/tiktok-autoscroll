@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
@@ -30,6 +31,12 @@ class MainActivity : Activity() {
 
         val prefs = Prefs.get(this)
         interval.setText(prefs.getInt(Prefs.KEY_INTERVAL, Prefs.DEFAULT_INTERVAL).toString())
+
+        val force = findViewById<CheckBox>(R.id.force)
+        force.isChecked = prefs.getBoolean(Prefs.KEY_FORCE, true)
+        force.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean(Prefs.KEY_FORCE, checked).apply()
+        }
 
         findViewById<Button>(R.id.openSettings).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
