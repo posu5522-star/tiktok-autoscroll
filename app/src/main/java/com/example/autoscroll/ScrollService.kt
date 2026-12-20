@@ -26,17 +26,35 @@ class ScrollService : AccessibilityService() {
         }
     }
 
-    private val testSwipe = Runnable { next(showToast = true) }
+    private val testSwipe = Runnable {
+        try { next(showToast = true) } catch (t: Throwable) { saveError(t); toast("エラー: ${t.javaClass.simpleName}") }
+    }
 
     private val tick = object : Runnable {
         override fun run() {
-            if (isEnabled() && tiktokOnScreen()) next(showToast = false)
+            // 先に次回を予約しておく（途中でエラーが起きても止まらないように）
             handler.postDelayed(this, intervalMs())
+            try {
+                prefs.edit().putInt(Prefs.KEY_TICKS, prefs.getInt(Prefs.KEY_TICKS, 0) + 1).apply()
+                if (!isEnabled()) { action("停止中なので何もしない"); return }
+                if (!tiktokOnScreen()) { action("TikTokが画面にないので何もしない"); return }
+                next(showToast = false)
+            } catch (t: Throwable) {
+                saveError(t)
+            }
         }
     }
 
     override fun onServiceConnected() {
         prefs = Prefs.get(this)
+        // アプリが落ちたときに原因を残す
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { th, e ->
+            try {
+                prefs.edit().putString(Prefs.KEY_LAST_ERROR, "異常終了: " + e.stackTraceToString().take(600)).commit()
+            } catch (_: Throwable) {}
+            previous?.uncaughtException(th, e)
+        }
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         prefs.edit().putLong(Prefs.KEY_CONNECTED_AT, System.currentTimeMillis()).apply()
         reschedule()
@@ -88,8 +106,10 @@ class ScrollService : AccessibilityService() {
 
     /** 次の動画へ進む。まずスクロール操作を直接呼び、だめならスワイプ。 */
     private fun next(showToast: Boolean) {
-        if (scrollByNode()) {
+        val byNode = try { scrollByNode() } catch (t: Throwable) { saveError(t); false }
+        if (byNode) {
             count(Prefs.KEY_SWIPE_OK)
+            action("スクロール操作で次へ")
             if (showToast) toast("成功：スクロール操作で次へ進めました")
             return
         }
@@ -138,10 +158,12 @@ class ScrollService : AccessibilityService() {
             object : AccessibilityService.GestureResultCallback() {
                 override fun onCompleted(d: GestureDescription?) {
                     count(Prefs.KEY_SWIPE_OK)
+                    action("スワイプ完了")
                     if (showToast) toast("スワイプ完了（スクロール部分が見つからなかったのでスワイプを使用）")
                 }
                 override fun onCancelled(d: GestureDescription?) {
                     count(Prefs.KEY_SWIPE_NG)
+                    action("スワイプ取り消し")
                     if (showToast) toast("スワイプが取り消されました")
                 }
             },
@@ -151,6 +173,15 @@ class ScrollService : AccessibilityService() {
             count(Prefs.KEY_SWIPE_NG)
             if (showToast) toast("スワイプできませんでした")
         }
+    }
+
+    private fun action(msg: String) {
+        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.JAPAN).format(java.util.Date())
+        prefs.edit().putString(Prefs.KEY_LAST_ACTION, "$t $msg").apply()
+    }
+
+    private fun saveError(t: Throwable) {
+        prefs.edit().putString(Prefs.KEY_LAST_ERROR, t.stackTraceToString().take(600)).apply()
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()

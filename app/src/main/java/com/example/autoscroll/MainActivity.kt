@@ -84,7 +84,10 @@ class MainActivity : Activity() {
             append("サービス接続: ").append(if (p.getLong(Prefs.KEY_CONNECTED_AT, 0) > 0) "あり" else "なし").append('\n')
             append("最後に開いたアプリ: ").append(p.getString(Prefs.KEY_LAST_PKG, "（まだなし）")).append('\n')
             append("スワイプ成功: ").append(p.getInt(Prefs.KEY_SWIPE_OK, 0))
-            append(" / 失敗: ").append(p.getInt(Prefs.KEY_SWIPE_NG, 0))
+            append(" / 失敗: ").append(p.getInt(Prefs.KEY_SWIPE_NG, 0)).append('\n')
+            append("タイマー回数: ").append(p.getInt(Prefs.KEY_TICKS, 0)).append('\n')
+            append("最後の動作: ").append(p.getString(Prefs.KEY_LAST_ACTION, "（まだなし）")).append('\n')
+            append("最後のエラー: ").append(p.getString(Prefs.KEY_LAST_ERROR, "なし"))
         }
     }
 }
